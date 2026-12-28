@@ -65,6 +65,16 @@ python scripts/mcp_server.py
 # and supplying the required target-bound approval.
 ```
 
+### Standalone MCP installation
+
+Install the repository once:
+
+```bash
+python -m pip install -e .
+```
+
+This provides the `vapt-mcp` stdio command. Add that command to your LLM harness; the harness starts and stops it automatically. No separate web server or daemon is required.
+
 ### MCP integration
 ```bash
 # Start MCP server (stdio transport)

@@ -1,12 +1,3 @@
-"""Full VAPT pipeline: recon -> detect -> (approved) exploit -> report.
-
-Honors the 'auto-recon, approve attacks' posture: recon and detection run
-automatically; exploitation runs only when a valid approval token is supplied.
-Reuses vapt_mvp's Assessment/report writer and history for a consistent record.
-
-Supports unrestricted scanning with optional approval gates and single-action execution.
-Auto-generates professional PDF reports after every scan.
-"""
 from __future__ import annotations
 
 import json

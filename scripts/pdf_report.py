@@ -15,21 +15,6 @@ from pathlib import Path
 from typing import Any
 import json
 
-# ReportLab imports at module level for helper functions
-try:
-    from reportlab.lib import colors
-    from reportlab.lib.pagesizes import A4
-    from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
-    from reportlab.lib.units import mm, inch
-    from reportlab.platypus import (
-        Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
-        PageBreak, KeepTogether, ListFlowable, ListItem
-    )
-    from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_JUSTIFY
-    REPORTLAB_AVAILABLE = True
-except ImportError:
-    REPORTLAB_AVAILABLE = False
-
 
 # Vulnerability class descriptions for the report
 VULN_CLASS_DETAILS = {
@@ -42,7 +27,7 @@ VULN_CLASS_DETAILS = {
             "NoSQL Injection, and XML External Entity (XXE) Injection."
         ),
         "tests_performed": [
-            "SQL Injection: Tested authentication and search endpoints with SQL meta-characters (\', \", OR 1=1, UNION SELECT) "
+            "SQL Injection: Tested authentication and search endpoints with SQL meta-characters (', \", OR 1=1, UNION SELECT) "
             "to detect improper input sanitization in database queries.",
             "Command Injection: Tested ping, exec, shell, and diagnostic endpoints with command separators (;, |, &, &&, $()) "
             "to detect OS command execution via user input.",
@@ -136,7 +121,7 @@ VULN_CLASS_DETAILS = {
             "CORS Configuration: Tested with Origin: https://evil.com to detect over-permissive policies "
             "(wildcard *, reflected origin with credentials).",
             "Cookie Security: Verified Secure, HttpOnly, and SameSite attributes on session cookies.",
-            "JWT Algorithm Confusion: Tested acceptance of 'alg:none' and 'alg:HS256' with public key "
+            "JWT Algorithm Confusion: Tested acceptance of \'alg:none\' and \'alg:HS256\' with public key "
             "to detect algorithm confusion vulnerabilities.",
             "IDOR Testing: Tested authenticated access to object references (/api/users/1, /api/orders/2, etc.) "
             "to detect missing authorization checks.",
@@ -161,8 +146,18 @@ SEVERITY_COLORS = {
 
 def generate_pdf(assessment: dict[str, Any], output_dir: str | Path) -> str:
     """Generate a professional, comprehensive PDF report from assessment data."""
-    if not REPORTLAB_AVAILABLE:
-        raise RuntimeError("PDF generation requires reportlab; install it with: pip install reportlab")
+    try:
+        from reportlab.lib import colors
+        from reportlab.lib.pagesizes import A4
+        from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+        from reportlab.lib.units import mm, inch
+        from reportlab.platypus import (
+            Paragraph, SimpleDocTemplate, Spacer, Table, TableStyle,
+            PageBreak, KeepTogether, ListFlowable, ListItem
+        )
+        from reportlab.lib.enums import TA_CENTER, TA_LEFT, TA_JUSTIFY
+    except ImportError as error:
+        raise RuntimeError("PDF generation requires reportlab; install it with: pip install reportlab") from error
 
     target = assessment.get("target", {})
     target_text = target.get("url") if isinstance(target, dict) else str(target)
@@ -510,7 +505,7 @@ def generate_pdf(assessment: dict[str, Any], output_dir: str | Path) -> str:
     # ============================================================
     # 5. EVIDENCE & TECHNICAL DETAILS
     # ============================================================
-    story.append(Paragraph("5. EVIDENCE & TECHNICAL DETAILS", styles["SectionHeader"]))
+    story.append(Paragraph("5. EVIMDENCE & TECHNICAL DETAILS", styles["SectionHeader"]))
     story.append(Spacer(1, 2 * mm))
 
     for finding in findings:

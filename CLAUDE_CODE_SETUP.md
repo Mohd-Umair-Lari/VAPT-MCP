@@ -4,7 +4,7 @@ Clone the repository and install dependencies:
 
 ```bash
 cd <cloned-repo>
-python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
 
 Create or edit `.mcp.json` in the cloned project:
@@ -13,11 +13,11 @@ Create or edit `.mcp.json` in the cloned project:
 {
   "mcpServers": {
     "vapt": {
-      "command": "<cloned-repo>/.venv/bin/python",
-      "args": ["<cloned-repo>/scripts/mcp_server.py"]
+      "command": "vapt-mcp",
+      "args": []
     }
   }
 }
 ```
 
-On Windows, use `<cloned-repo>/.venv/Scripts/python.exe`. Restart Claude Code and verify that the VAPT tools are available.
+Restart Claude Code and verify that the VAPT tools are available.

@@ -1,10 +1,10 @@
 # Hermes setup
 
-After cloning this repository, install its dependencies:
+After cloning this repository, install the standalone MCP command:
 
 ```bash
 cd <cloned-repo>
-python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
 
 Edit Hermes’ configuration file:
@@ -18,12 +18,9 @@ Add the server under `mcp_servers:`. Replace `<cloned-repo>` with the absolute p
 
 ```yaml
 vapt:
-  command: "<cloned-repo>/.venv/Scripts/python.exe"
-  args:
-    - "<cloned-repo>/scripts/mcp_server.py"
+  command: "vapt-mcp"
+  args: []
   timeout: 120
 ```
-
-On Linux/macOS, use `<cloned-repo>/.venv/bin/python` instead.
 
 Restart Hermes or run `/reload-mcp`, then ask it to list the VAPT tools without executing a scan.

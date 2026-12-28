@@ -9,11 +9,14 @@ description = "Generalized Vulnerability Assessment & Penetration Testing Agent 
 readme = "README.md"
 license = {file = "LICENSE"}
 requires-python = ">=3.10"
-dependencies = []
+dependencies = [
+    "requests>=2.31",
+    "reportlab>=4.0",
+]
 
 # Optional dependencies using array-of-tables format
 optional-dependencies.active = ["requests>=2.31"]
-optional-dependencies.mcp = ["requests>=2.31"]
+optional-dependencies.mcp = ["requests>=2.31", "reportlab>=4.0"]
 optional-dependencies.scanner = ["aiohttp>=3.9", "orjson>=3.9", "cryptography>=42.0"]
 optional-dependencies.full = ["requests>=2.31", "aiohttp>=3.9", "orjson>=3.9", "cryptography>=42.0"]
 

@@ -4,7 +4,7 @@ Clone the repository and install dependencies:
 
 ```bash
 cd <cloned-repo>
-python -m pip install -r requirements.txt
+python -m pip install -e .
 ```
 
 In the OpenCode project configuration, usually `opencode.json`, add:
@@ -15,8 +15,7 @@ In the OpenCode project configuration, usually `opencode.json`, add:
     "vapt": {
       "type": "local",
       "command": [
-        "<cloned-repo>/.venv/bin/python",
-        "<cloned-repo>/scripts/mcp_server.py"
+        "vapt-mcp"
       ],
       "enabled": true
     }
@@ -24,4 +23,4 @@ In the OpenCode project configuration, usually `opencode.json`, add:
 }
 ```
 
-On Windows, use `<cloned-repo>/.venv/Scripts/python.exe`. Restart OpenCode and verify the VAPT tools appear.
+Restart OpenCode and verify the VAPT tools appear.
