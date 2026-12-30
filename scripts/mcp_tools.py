@@ -70,17 +70,19 @@ def vapt_assess(config_path: str | None = None, report_dir: str | None = None,
         config["target"] = {"scheme": "https" if "https" in target_url else "http", 
                            "host": target_url.replace("https://", "").replace("http://", "").split(":")[0].split("/")[0],
                            "port": 443 if "https" in target_url else 80}
-    assessment = vapt_mvp.run_assessment(config)
+    output_dir = Path(report_dir) if report_dir else vapt_mvp.DEFAULT_REPORT_DIR
+    assessment = vapt_mvp.run_assessment(config, output_dir)
     json_path, markdown_path = vapt_mvp.write_reports(
-        assessment, Path(report_dir) if report_dir else vapt_mvp.DEFAULT_REPORT_DIR
+        assessment, output_dir
     )
     assessment_data = vapt_mvp.asdict(assessment)
     # Lazy import avoids coupling the assessment engine to persistence while
     # ensuring every tool-triggered run is recorded automatically.
     import history
-    history_result = history.record_assessment(assessment_data, Path(report_dir or vapt_mvp.DEFAULT_REPORT_DIR) / "history.json")
+    history_result = history.record_assessment(assessment_data, output_dir / "history.json")
     return {"assessment": assessment_data,
-            "reports": {"json": str(json_path), "markdown": str(markdown_path)},
+            "reports": {"json": str(json_path), "markdown": str(markdown_path),
+                        "log": str(output_dir / "logs" / f"{assessment.assessment_id}.jsonl")},
             "history": history_result}
 
 

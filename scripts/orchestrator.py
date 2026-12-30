@@ -13,6 +13,7 @@ import vapt_mvp
 import pdf_report
 from http_client import HttpClient
 from scope import Scope
+from tool_log import ToolRunLog
 
 EXPLOIT_IDS = ["sqli-auth-bypass", "weak-credentials", "jwt-none-accepted", "idor"]
 
@@ -57,21 +58,28 @@ def run(config: dict[str, Any], scope: Scope | None = None, client: HttpClient |
     assessment = vapt_mvp.Assessment(
         datetime.now(timezone.utc).strftime("active-%Y%m%dT%H%M%SZ"), vapt_mvp.utc_now(), None,
         {"url": scope.base_url()}, "running", checks=["scope_lock", "recon", "detect", "exploit_gate"])
+    tool_log = ToolRunLog(report_dir, assessment.assessment_id, "active")
     findings: list[vapt_mvp.Finding] = []
     pending: list[str] = []
 
+    tool_log.record("http_get", "started")
     try:
         root = client.get("/")
+        tool_log.record("http_get", "completed", status_code=root.status)
         assessment.observations = {"http_status": root.status, "server": root.headers.get("Server"),
                                    "powered_by": root.headers.get("X-Powered-By")}
         findings += vapt_mvp.assess_headers(root.headers)
         findings += vapt_mvp.assess_phase4(root.headers, root.url, scope.base_url() + "/")
     except Exception as error:
+        tool_log.record("http_get", "failed", error_type=type(error).__name__)
         assessment.errors.append(f"root fetch failed: {error}")
 
     if phases.get("recon", True):
         assessment.recon = active_vapt.recon(client)
+        tool_log.record("recon", "completed", results=len(assessment.recon))
         audit.record("phase_recon", {"target": scope.base_url(), "paths": len(assessment.recon)})
+    else:
+        tool_log.record("recon", "skipped")
 
     if phases.get("detect", True):
         for fn in (active_vapt.detect_sql_injection, active_vapt.detect_reflected_input, active_vapt.detect_ssrf):
@@ -79,20 +87,29 @@ def run(config: dict[str, Any], scope: Scope | None = None, client: HttpClient |
                 finding = fn(client)
                 if finding:
                     findings.append(finding)
+                tool_log.record(fn.__name__, "completed", finding_detected=finding is not None)
             except Exception as error:
+                tool_log.record(fn.__name__, "failed", error_type=type(error).__name__)
                 assessment.errors.append(f"{fn.__name__} failed: {error}")
         audit.record("phase_detect", {"target": scope.base_url(), "findings": len(findings)})
+    else:
+        for fn in (active_vapt.detect_sql_injection, active_vapt.detect_reflected_input, active_vapt.detect_ssrf):
+            tool_log.record(fn.__name__, "skipped")
 
     # Deep crawl if requested
     if phases.get("crawl", False):
         try:
             crawl_result = active_vapt.deep_crawl(client, max_depth=3, max_pages=50)
+            tool_log.record("deep_crawl", "completed", endpoints=len(crawl_result.endpoints))
             assessment.recon.extend([{"url": e.url, "method": e.method, "parameters": e.parameters,
                                      "forms": len(e.forms), "status": e.status_code} for e in crawl_result.endpoints])
             assessment.observations["technologies"] = crawl_result.technologies
             audit.record("phase_crawl", {"target": scope.base_url(), "endpoints": len(crawl_result.endpoints)})
         except Exception as error:
+            tool_log.record("deep_crawl", "failed", error_type=type(error).__name__)
             assessment.errors.append(f"crawl failed: {error}")
+    else:
+        tool_log.record("deep_crawl", "skipped")
 
     want_exploit = bool(phases.get("exploit", False) or approval_token)
     approved, reason = False, "skipped"
@@ -106,8 +123,10 @@ def run(config: dict[str, Any], scope: Scope | None = None, client: HttpClient |
 
     if want_exploit and not approved:
         pending = list(EXPLOIT_IDS)
+        tool_log.record("exploit_generic", "blocked", reason=reason)
         audit.record("exploit_blocked", {"target": scope.base_url(), "reason": reason})
     if want_exploit and approved:
+        tool_log.record("exploit_generic", "started")
         audit.record("phase_exploit_start", {"target": scope.base_url()})
         try:
             # Run generic exploits - either all or single action
@@ -119,11 +138,15 @@ def run(config: dict[str, Any], scope: Scope | None = None, client: HttpClient |
             endpoints = active.get("exploit_endpoints", None)
             generic_findings = active_vapt.exploit_generic(client, True, categories=exploit_categories, endpoints=endpoints)
             findings.extend(generic_findings)
+            tool_log.record("exploit_generic", "completed", findings=len(generic_findings))
         except Exception as error:
+            tool_log.record("exploit_generic", "failed", error_type=type(error).__name__)
             assessment.errors.append(f"exploit phase error: {error}")
         if approval_token and approval_token != "auto-approved":
             approval.consume(approval_token)
         audit.record("phase_exploit_done", {"target": scope.base_url(), "findings": len(findings)})
+    elif not want_exploit:
+        tool_log.record("exploit_generic", "skipped")
 
     assessment.findings = findings
     assessment.status = "completed" if not assessment.errors else "completed_with_errors"
@@ -144,7 +167,8 @@ def run(config: dict[str, Any], scope: Scope | None = None, client: HttpClient |
         pdf_path = f"PDF generation failed: {e}"
     hist = history.record_assessment(data, report_dir / "history.json")
     exploit_status = assessment.summary["exploit_status"]
-    return {"assessment": data, "reports": {"json": str(json_path), "markdown": str(md_path), "pdf": str(pdf_path)},
+    return {"assessment": data, "reports": {"json": str(json_path), "markdown": str(md_path),
+                                             "pdf": str(pdf_path), "log": str(tool_log.path)},
             "history": hist, "pending_exploits": pending, "exploit_status": exploit_status}
 
 

@@ -221,14 +221,17 @@ VAPT-MCP/
 ├── audit.py             # Audit logging
 ├── scheduler.py         # Scheduled execution (disabled by default)
 ├── config.json          # Target & request configuration
-├── tests/               # 44 passing unit tests
-└── reports/             # Generated JSON/MD reports
+├── tests/               # 46 passing unit tests
+└── reports/
+    ├── json/            # JSON assessment reports
+    ├── markdown/        # Markdown assessment reports
+    └── logs/            # Per-assessment tool execution logs (JSONL)
 ```
 
 ## 🧪 Testing
 
 ```bash
-# Run full test suite (44 tests)
+# Run full test suite (46 tests)
 python -m unittest discover tests -v
 
 # Specific test modules
@@ -239,8 +242,10 @@ python -m unittest tests.test_vapt_mvp -v
 ## 📊 Report Output
 
 Reports generated as **JSON** (structured), **Markdown** (human-readable), and optional **PDF**:
-- `reports/assessment-<timestamp>.json` — Passive assessment
-- `reports/active-<timestamp>.json` — Active assessment with exploits
+- `reports/json/assessment-<timestamp>.json` — Passive assessment
+- `reports/json/active-<timestamp>.json` — Active assessment
+- `reports/markdown/<assessment-id>.md` — Human-readable assessment
+- `reports/logs/<assessment-id>.jsonl` — Timestamped tool/check execution events and outcomes
 - `reports/<assessment-id>.pdf` — Compact PDF generated from a completed MCP job
 - `reports/history.json` — Assessment history with change alerts
 

@@ -172,10 +172,17 @@ class ActiveVaptTests(unittest.TestCase):
             result = orchestrator.run(self._config(exploit=False),
                                       scope=Scope.for_testing("127.0.0.1", self.port),
                                       client=self.client(), report_dir=tmp)
+            log_path = Path(result["reports"]["log"])
+            events = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
         ids = {f["finding_id"] for f in result["assessment"]["findings"]}
         self.assertIn("sqli-login-error", ids)
         self.assertNotIn("sqli-auth-bypass", ids)
         self.assertEqual(result["exploit_status"], "skipped")
+        self.assertTrue(any(event["tool"] == "recon" and event["status"] == "completed" for event in events))
+        self.assertTrue(any(event["tool"] == "exploit_generic" and event["status"] == "skipped"
+                            for event in events))
+        self.assertTrue(Path(result["reports"]["json"]).parent.name == "json")
+        self.assertTrue(Path(result["reports"]["markdown"]).parent.name == "markdown")
 
     def test_orchestrator_blocks_exploit_without_token(self):
         with TemporaryDirectory() as tmp:

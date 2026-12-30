@@ -8,7 +8,7 @@ Agent request
     -> explicit approval (HMAC-signed tokens)
     -> mcp_tools.py adapter
     -> vapt_mvp.py assessment engine
-    -> local reports/*.json and reports/*.md
+    -> local reports/json/, reports/markdown/, and reports/logs/
 ```
 
 ## Safety Boundaries

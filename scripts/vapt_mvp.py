@@ -7,6 +7,7 @@ from pathlib import Path
 from typing import Any
 
 from scope import assert_config_authorized
+from tool_log import ToolRunLog
 
 # Auto-generate professional PDF reports
 try:
@@ -152,48 +153,73 @@ def finish_summary(assessment: Assessment) -> None:
     assessment.summary = {"finding_count": len(assessment.findings), "by_severity": counts,
         "recon_paths_checked": len(assessment.recon), "error_count": len(assessment.errors)}
 
-def safe_recon(target: dict[str, Any], user_agent: str, timeout: float) -> list[dict[str, Any]]:
+def safe_recon(target: dict[str, Any], user_agent: str, timeout: float,
+               tool_log: ToolRunLog | None = None) -> list[dict[str, Any]]:
     base = f"{target['scheme']}://{target['host']}:{int(target['port'])}"; results = []
     for path in SAFE_RECON_PATHS:
         item: dict[str, Any] = {"path": path}; request = urllib.request.Request(base + path, headers={"User-Agent": user_agent})
+        if tool_log:
+            tool_log.record("safe_recon", "started", path=path)
         try:
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 item.update(status=response.status, content_type=response.headers.get("Content-Type"))
+            if tool_log:
+                tool_log.record("safe_recon", "completed", path=path, status_code=item["status"])
         except urllib.error.HTTPError as error:
             item.update(status=error.code, content_type=error.headers.get("Content-Type") if error.headers else None)
+            if tool_log:
+                tool_log.record("safe_recon", "completed", path=path, status_code=error.code)
         except (urllib.error.URLError, TimeoutError, OSError) as error:
             item.update(status=None, error=str(error))
+            if tool_log:
+                tool_log.record("safe_recon", "failed", path=path, error_type=type(error).__name__)
         results.append(item)
     return results
 
-def run_assessment(config: dict[str, Any]) -> Assessment:
+def run_assessment(config: dict[str, Any], report_dir: str | Path = DEFAULT_REPORT_DIR) -> Assessment:
     started = utc_now(); target = config["target"]; agent = config.get("user_agent", "VAPT-MVP-Lab/0.1")
     assessment = Assessment(datetime.now(timezone.utc).strftime("assessment-%Y%m%dT%H%M%SZ"), started, None,
         {**target, "url": target_url(target)}, "running",
         ["scope_allowlist", "http_get", "security_headers", "safe_recon", "passive_verification",
          "configuration_checks", "evidence_and_remediation", "report_summary"])
+    tool_log = ToolRunLog(report_dir, assessment.assessment_id, "passive")
     request = urllib.request.Request(assessment.target["url"], headers={"User-Agent": agent})
+    tool_log.record("http_get", "started")
     try:
         with urllib.request.urlopen(request, timeout=float(config.get("timeout_seconds", 10))) as response:
             headers = dict(response.headers.items())
             assessment.observations = {"http_status": response.status, "headers": headers,
                 "content_type": response.headers.get("Content-Type"), "content_length": response.headers.get("Content-Length"),
                 "server": response.headers.get("Server"), "powered_by": response.headers.get("X-Powered-By")}
-            assessment.recon = safe_recon(target, agent, float(config.get("timeout_seconds", 10)))
+            tool_log.record("http_get", "completed", status_code=response.status)
+            assessment.recon = safe_recon(target, agent, float(config.get("timeout_seconds", 10)), tool_log)
             assessment.findings = assess_headers(headers) + assess_phase3(headers, assessment.recon) + assess_phase4(headers, response.geturl(), assessment.target["url"])
+            tool_log.record("security_headers", "completed")
+            tool_log.record("passive_verification", "completed")
+            tool_log.record("configuration_checks", "completed")
             assessment.status = "completed"
     except urllib.error.HTTPError as error:
+        tool_log.record("http_get", "completed", status_code=error.code)
         headers = dict(error.headers.items()) if error.headers else {}; assessment.observations = {"http_status": error.code, "headers": headers}
-        assessment.recon = safe_recon(target, agent, float(config.get("timeout_seconds", 10)))
+        assessment.recon = safe_recon(target, agent, float(config.get("timeout_seconds", 10)), tool_log)
         assessment.findings = assess_headers(headers) + assess_phase3(headers, assessment.recon) + assess_phase4(headers, error.geturl() if hasattr(error, "geturl") else assessment.target["url"], assessment.target["url"])
+        tool_log.record("security_headers", "completed")
+        tool_log.record("passive_verification", "completed")
+        tool_log.record("configuration_checks", "completed")
         assessment.errors.append(f"HTTP error {error.code}: {error.reason}"); assessment.status = "completed_with_errors"
     except (urllib.error.URLError, TimeoutError, OSError) as error:
+        tool_log.record("http_get", "failed", error_type=type(error).__name__)
         assessment.errors.append(f"Request failed: {error}"); assessment.status = "failed"
     finish_summary(assessment); assessment.completed_at_utc = utc_now(); return assessment
 
 def write_reports(assessment: Assessment, report_dir: Path) -> tuple[Path, Path]:
-    report_dir.mkdir(parents=True, exist_ok=True); data = asdict(assessment)
-    json_path = report_dir / f"{assessment.assessment_id}.json"; md_path = report_dir / f"{assessment.assessment_id}.md"
+    report_dir = Path(report_dir)
+    json_dir = report_dir / "json"
+    markdown_dir = report_dir / "markdown"
+    json_dir.mkdir(parents=True, exist_ok=True)
+    markdown_dir.mkdir(parents=True, exist_ok=True)
+    data = asdict(assessment)
+    json_path = json_dir / f"{assessment.assessment_id}.json"; md_path = markdown_dir / f"{assessment.assessment_id}.md"
     json_path.write_text(json.dumps(data, indent=2) + "\n", encoding="utf-8")
     lines = [f"# VAPT MVP Assessment {assessment.assessment_id}", "", f"- Status: **{assessment.status}**",
         f"- Target: `{assessment.target['url']}`", f"- Started (UTC): `{assessment.started_at_utc}`", "",
@@ -227,7 +253,7 @@ def main() -> int:
             config = config_for_passive_url(args.target)
         else:
             config = load_config(args.config)
-        assessment = run_assessment(config)
+        assessment = run_assessment(config, args.report_dir)
         paths = write_reports(assessment, args.report_dir)
         # Auto-generate professional PDF report
         if PDF_AVAILABLE:
@@ -238,7 +264,9 @@ def main() -> int:
     except (OSError, ValueError, json.JSONDecodeError) as error:
         print(f"Assessment could not start: {error}", file=sys.stderr)
         return 2
-    print(json.dumps({"status": assessment.status, "json_report": str(paths[0]), "markdown_report": str(paths[1])}, indent=2))
+    print(json.dumps({"status": assessment.status, "json_report": str(paths[0]),
+                      "markdown_report": str(paths[1]),
+                      "tool_log": str(args.report_dir / "logs" / f"{assessment.assessment_id}.jsonl")}, indent=2))
     return 0 if assessment.status != "failed" else 1
 
 if __name__ == "__main__": raise SystemExit(main())

@@ -3,6 +3,7 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import MagicMock, patch
 
 # Allow direct execution with: python tests/test_vapt_mvp.py
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
@@ -71,7 +72,29 @@ class VaptMvpTests(unittest.TestCase):
             json_path, markdown_path = vapt_mvp.write_reports(assessment, Path(directory) / "reports")
             self.assertTrue(json_path.exists())
             self.assertTrue(markdown_path.exists())
+            self.assertEqual(json_path.parent.name, "json")
+            self.assertEqual(markdown_path.parent.name, "markdown")
             self.assertEqual(json.loads(json_path.read_text(encoding="utf-8"))["assessment_id"], "assessment-test")
+
+    def test_passive_assessment_writes_tool_log(self):
+        response = MagicMock()
+        response.status = 200
+        response.headers = {"Content-Type": "text/html"}
+        response.geturl.return_value = "http://example.com/"
+        response.__enter__.return_value = response
+        response.__exit__.return_value = None
+        config = {
+            "target": {"scheme": "http", "host": "example.com", "port": 80, "base_path": "/"},
+            "timeout_seconds": 1,
+        }
+        with tempfile.TemporaryDirectory(dir=Path(__file__).resolve().parents[1]) as directory:
+            with patch("vapt_mvp.urllib.request.urlopen", return_value=response):
+                assessment = vapt_mvp.run_assessment(config, Path(directory))
+            log_path = Path(directory) / "logs" / f"{assessment.assessment_id}.jsonl"
+            events = [json.loads(line) for line in log_path.read_text(encoding="utf-8").splitlines()]
+        self.assertTrue(any(event["tool"] == "http_get" and event["status"] == "completed" for event in events))
+        self.assertTrue(any(event["tool"] == "safe_recon" and event["details"]["path"] == "/robots.txt"
+                            for event in events))
 
     def test_mcp_scope_returns_config_target(self):
         scope = mcp_tools.vapt_scope()
